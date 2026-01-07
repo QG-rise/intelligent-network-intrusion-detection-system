@@ -7,7 +7,7 @@ import numpy as np
 # === Load Model ===
 @st.cache_resource
 def load_model():
-    return joblib.load('../models/rf_model.joblib')
+    return joblib.load('models/rf_model.joblib')
 
 model = load_model()
 st.title("🔐 ML-Based Intrusion Detection System")

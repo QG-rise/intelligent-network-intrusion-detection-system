@@ -5,7 +5,7 @@ import numpy as np
 
 # === Step 1: Load Trained Model ===
 try:
-    model = joblib.load('../models/rf_model.joblib')
+    model = joblib.load('models/rf_model.joblib')
     print("✅ Model loaded successfully.")
 except Exception as e:
     print(f"❌ Failed to load model: {e}")
@@ -13,7 +13,7 @@ except Exception as e:
 
 # === Step 2: Load Sample Data to Predict ===
 try:
-    new_data = pd.read_csv('../datasets/X.csv').sample(5)  # Change this as needed
+    new_data = pd.read_csv('datasets/X.csv').sample(5)  # Change this as needed
     print(f"✅ Loaded {new_data.shape[0]} new data rows.")
 except Exception as e:
     print(f"❌ Failed to load input data: {e}")
