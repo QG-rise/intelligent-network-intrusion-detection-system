@@ -1,7 +1,7 @@
 [project]
-name = "ml-ids-machine-learning-enhanced-intrusion-detection-system"
+name = "intelligent-network-intrusion-detection-system"
 version = "0.1.0"
-description = "Add your description here"
+description = "智能网络入侵检测系统 - 使用机器学习技术分析CICIDS2017数据集来检测网络入侵的智能网络安全解决方案"
 readme = "README.md"
 requires-python = ">=3.9"
 dependencies = [
