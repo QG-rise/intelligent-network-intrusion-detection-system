@@ -15,9 +15,12 @@ CHUNK_SIZE = 100000
 X_PATH = 'datasets/X.csv'
 Y_PATH = 'datasets/y.csv'
 # 模型保存路径
-MODEL_SAVE_PATH = 'models/rf_model.joblib'
+MODEL_SAVE_PATH = 'models/rf_model2.joblib'
 # 随机种子（保证结果可复现）
 RANDOM_STATE = 42
+# 新增：增量训练核心参数（修复warm_start冲突）
+BASE_ESTIMATORS = 100  # 基础树数量（初始总树数）
+ADD_ESTIMATORS_PER_STEP = 10  # 每次新增树数量
 
 def load_data_in_chunks(X_path, Y_path, chunk_size):
     """
@@ -65,11 +68,11 @@ def preprocess_chunk(X_chunk, y_chunk):
 def train_rf_incremental(chunk_iterator, test_size=0.2):
     """
     增量训练随机森林（分块训练，降低内存占用）
-    核心逻辑：先训练第一块数据，后续块用partial_fit思路（随机森林无partial_fit，用warm_start模拟）
+    核心修复：warm_start=True时，n_estimators必须是递增的总树数，不能回退
     """
     # 初始化随机森林模型（开启warm_start，支持增量训练）
     model = RandomForestClassifier(
-        n_estimators=100,  # 树的数量（可按需调整，数量越少内存占用越小）
+        n_estimators=BASE_ESTIMATORS,  # 初始总树数（固定基础值）
         random_state=RANDOM_STATE,
         warm_start=True,   # 关键：允许增量添加树
         n_jobs=-1,         # 用所有CPU核心（加速训练，不增加内存）
@@ -82,6 +85,7 @@ def train_rf_incremental(chunk_iterator, test_size=0.2):
     X_test = None
     Y_test = None
     is_first_chunk = True
+    current_total_estimators = BASE_ESTIMATORS  # 跟踪当前总树数（核心修复）
     
     print("\n🚀 开始分块训练模型...")
     for idx, (X_chunk, Y_chunk) in enumerate(chunk_iterator, 1):
@@ -99,21 +103,21 @@ def train_rf_incremental(chunk_iterator, test_size=0.2):
                 X_chunk, Y_chunk, test_size=test_size, random_state=RANDOM_STATE
             )
             is_first_chunk = False
-        else:
-            # 后续块全部作为训练集（测试集已固定）
-            X_train_chunk, Y_train_chunk = X_chunk, Y_chunk
-        
-        # 增量训练：每次添加10棵树（避免一次性训练100棵爆内存）
-        for i in range(10):  # 100棵树 → 分10次，每次加10棵
-            model.n_estimators = 10 * (i + 1) + (idx - 1) * 10  # 累计树数量
+            # 第一块：直接训练基础树数
             model.fit(X_train_chunk, Y_train_chunk)
-        print(f"第 {idx} 块训练完成，当前模型树数量：{model.n_estimators}")
+            print(f"第 {idx} 块训练完成，当前模型树数量：{model.n_estimators}")
+        else:
+            # 后续块：增量添加树（核心修复：只递增，不回退）
+            X_train_chunk, Y_train_chunk = X_chunk, Y_chunk
+            # 每次新增10棵树，总树数持续递增
+            current_total_estimators += ADD_ESTIMATORS_PER_STEP
+            model.n_estimators = current_total_estimators
+            model.fit(X_train_chunk, Y_train_chunk)
+            print(f"第 {idx} 块训练完成，当前模型树数量：{model.n_estimators}")
     
-    # 确保最终树数量是100（防止分块后数量偏差）
-    if model.n_estimators > 100:
-        model.n_estimators = 100
-        # 用最后一块训练集微调（保证树数量准确）
-        model.fit(X_train_chunk, Y_train_chunk)
+    # 最终校准：不再强制回退到100（避免参数冲突），保留累计树数
+    # 移除原有的强制回退逻辑（这是报错的核心原因）
+    print(f"\n✅ 增量训练完成，最终模型树数量：{model.n_estimators}")
     
     return model, X_test, Y_test
 
@@ -136,7 +140,7 @@ def main():
             )
             # 训练模型（全量）
             model = RandomForestClassifier(
-                n_estimators=100,
+                n_estimators=BASE_ESTIMATORS,  # 使用统一的基础树数
                 random_state=RANDOM_STATE,
                 n_jobs=-1,
                 max_depth=20,
